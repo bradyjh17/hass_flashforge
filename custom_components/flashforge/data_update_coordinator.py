@@ -41,6 +41,11 @@ def scan_interval(config_entry: ConfigEntry) -> timedelta:
     return timedelta(seconds=seconds)
 
 
+def error_message(err: Exception) -> str:
+    """Return a readable message, timeouts often don't have any text."""
+    return str(err) or "No answer from the printer"
+
+
 class FlashForgeDataUpdateCoordinator(DataUpdateCoordinator):
     """Class to manage fetching FlashForgeprinter data."""
 
@@ -88,7 +93,7 @@ class FlashForgeDataUpdateCoordinator(DataUpdateCoordinator):
             self.failedupdates += 1
             if self.failedupdates >= MAX_FAILED_UPDATES:
                 self.failedupdates = 0
-                raise UpdateFailed(err) from err
+                raise UpdateFailed(error_message(err)) from err
             return await self.async_update_data()
 
         self.failedupdates = 0

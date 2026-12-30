@@ -34,8 +34,10 @@ async def _set_status(
 @pytest.mark.parametrize(
     ("status", "message"),
     [
-        ("BUILDING_COMPLETED", "Clear the bed and confirm on the printer's screen"),
-        ("BUILDING_FROM_SD", "The printer is BUILDING_FROM_SD"),
+        ("BUILDING_COMPLETED", "BUILDING_COMPLETED. Clear the bed, confirm the"),
+        ("BUILDING_FROM_SD", "its last status was BUILDING_FROM_SD$"),
+        ("PAUSED", "its last status was PAUSED$"),
+        ("", "its last status was unknown$"),
     ],
 )
 async def test_print_file_needs_ready(
@@ -144,13 +146,11 @@ async def test_service_gives_up_on_a_silent_printer(
         await asyncio.Event().wait()
 
     mock_printer_network.sendPauseRequest.side_effect = never_answer
-    mock_printer_network.disconnect.reset_mock()
     with (
         patch("custom_components.flashforge.commands.UPDATE_TIMEOUT", 0.05),
         pytest.raises(HomeAssistantError, match="No answer from the printer"),
     ):
         await hass.services.async_call(DOMAIN, "pause", {}, blocking=True)
-    mock_printer_network.disconnect.assert_awaited()
 
 
 @pytest.mark.asyncio

@@ -7,27 +7,29 @@
 Monitor and control a FlashForge 3D printer from Home Assistant over your local network.
 No cloud account is needed.
 
-This is a fork of [joseffallman/hass_flashforge][upstream], the original integration.
-It keeps the same features and adds fixes found while using it every day on an Adventurer 5M.
+This is my personal version of [joseffallman/hass_flashforge][upstream], the original
+integration by Josef Fällman. **For most people the original is the one to use.** I try
+changes here on my own Adventurer 5M first and offer the useful ones back to the original,
+so this version should get smaller over time.
 
-## What this fork changes
+## What's different here
 
-- **Camera works for several viewers at once.** The printer's camera only accepts one
-  connection, so a second dashboard or phone used to freeze it. The integration now keeps
-  one connection to the printer and shares it.
-- **Time remaining and finish time sensors**, estimated from the print progress (from a
-  pull request to the original project, see [Credits](#credits-and-licence)).
+Already part of the original (in its v0.2.2 pre-releases): one shared camera connection for
+several viewers, and the time remaining and finish time sensors.
+
+Not in the original at the moment:
+
 - **Steadier current layer.** The printer sometimes reports a layer or two ahead for a
-  moment (for example during a Z hop). The layer sensor smooths that out and never runs
-  past the total.
-- **Rides out short printer glitches.** One or two missed answers keep the last values;
-  the sensors only go unavailable when the printer stays silent, with a clear reason in
-  the log.
-- **Clearer errors**, for example why a print can't start.
-- **Safer commands.** File names are checked before they reach the printer, actions give
-  up when the printer stops answering, and the camera doesn't follow redirects.
-- **Diagnostics download** for bug reports, with the serial number and IP address removed.
-- Updated dependencies and tests.
+  moment (for example during a Z hop). The layer sensor smooths that out, which makes it
+  one update late, and never runs past the total.
+- **Rides out short printer glitches.** A missed answer keeps the last values while they
+  are less than 90 seconds old. With a longer polling interval the sensors do go
+  unavailable, but the printer is asked again after 30 seconds.
+- **Clearer errors**, for example why the printer is unavailable or a print can't start.
+- **Diagnostics download** for bug reports, without the serial number and IP address.
+- **Smaller changes**: actions give up when the printer stops answering, starting a print
+  only takes plain file names, the camera doesn't follow redirects, and a network search
+  doesn't change the address of a printer that is already set up.
 
 ## Compatibility
 
@@ -43,7 +45,7 @@ file (see [Reporting a problem](#reporting-a-problem)) so the table can be updat
 
 ## Installation
 
-Requires Home Assistant 2026.2 or newer.
+Requires Home Assistant 2026.6 or newer.
 
 ### Through HACS (recommended)
 
@@ -105,15 +107,16 @@ Actions (services) are also available: `flashforge.pause`, `flashforge.continue_
 
 - **Time remaining and finish time are estimates.** The printer doesn't report the time
   left, so they are worked out from how fast the progress goes up. They stay empty until
-  the print is about 5 % in, can be well off early in a print, and get close towards the
+  the print is about 10 % in, can be well off early in a print, and get close towards the
   end. For a "nearly done" notification, trigger on progress (for example 80 %) and read
   the finish time then.
-- **Starting a print needs the printer READY.** After a print finishes, clear the bed and
+- **The `flashforge.print_file` action needs the printer READY.** After a print finishes, clear the bed and
   confirm on the printer's screen first.
-- **`flashforge.print_file` only takes a plain file name** stored on the printer. Names
-  with line breaks, `~`, `/` or `\` are refused, so they can't add printer commands.
-- **The printer is polled every 30 seconds** over your local network. If it is switched
-  off, its entities show as unavailable until it is back.
+- **`flashforge.print_file` only takes a plain file name** stored on the printer, without
+  line breaks, `~`, `/` or `\`.
+- **The printer is polled every 60 seconds** over your local network. You can change that
+  (30 to 600 seconds) in the options of the integration. If the printer is switched off,
+  its entities show as unavailable until it is back.
 
 ### Example: notify when a print finishes
 
@@ -137,10 +140,13 @@ Replace `myprinter` with the start of your printer's entity IDs (see
 ## Reporting a problem
 
 1. Go to **Settings → Devices & services → FlashForge**, open the three-dot menu and choose
-   **Download diagnostics**. The file has the printer's serial number and IP address
-   removed. Home Assistant also adds a section listing your Home Assistant version and
+   **Download diagnostics**. The file leaves out the printer's serial number, IP address,
+   MAC address and name, and file names. Home Assistant also adds a section listing your Home Assistant version and
    other custom integrations; look through it before attaching.
-2. [Open an issue][issues] with your printer model, firmware version and the file.
+2. If it also happens with the original integration, please
+   [report it there](https://github.com/joseffallman/hass_flashforge/issues), so everybody
+   gets the fix. Otherwise [open an issue here][issues] with your printer model, firmware
+   version and the file.
 
 ## Credits and licence
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -53,6 +53,9 @@ class FlashforgeJobSensorEntityDescription(FlashforgeSensorEntityDescription):
     value_fnc: (
         Callable[[FlashForgeDataUpdateCoordinator], int | datetime | None] | None
     ) = None
+    attributes_fnc: (
+        Callable[[FlashForgeDataUpdateCoordinator], dict[str, Any]] | None
+    ) = None
 
 
 SENSORS: tuple[FlashforgeSensorEntityDescription, ...] = (
@@ -100,6 +103,13 @@ JOB_SENSORS: tuple[FlashforgeJobSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         value_fnc=lambda coordinator: coordinator.job_remaining,
+        # Shows why there is no estimate (yet).
+        attributes_fnc=lambda coordinator: {
+            "estimate_state": coordinator.estimator.state,
+            "observed_progress": coordinator.estimator.observed_progress,
+            "resets": coordinator.estimator.resets,
+            "last_reset": coordinator.estimator.last_reset,
+        },
     ),
     FlashforgeJobSensorEntityDescription(
         key="job_end",
@@ -257,3 +267,10 @@ class FlashForgeJobSensor(FlashForgeSensor):
         if self.entity_description.value_fnc is None:
             return None
         return self.entity_description.value_fnc(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the state attributes."""
+        if self.entity_description.attributes_fnc is None:
+            return None
+        return self.entity_description.attributes_fnc(self.coordinator)

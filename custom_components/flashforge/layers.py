@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-STATUS_PRINTING = "BUILDING_FROM_SD"
-STATUS_PAUSED = "PAUSED"
+from .const import STATUS_PAUSED, STATUS_PRINTING
+
 # Follow the printer down when two readings in a row are more than this many
 # layers below the shown layer.
 DROP_MARGIN = 1

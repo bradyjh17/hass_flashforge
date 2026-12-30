@@ -15,8 +15,6 @@ from .const import UPDATE_TIMEOUT
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
-    from ffpp.Printer import Printer
-
 MAX_FILE_NAME_LENGTH = 255
 # "~" starts a printer command, "/" and "\" would leave the printer's file folder.
 FORBIDDEN_FILE_NAME_CHARS = frozenset("~/\\")
@@ -42,22 +40,19 @@ def valid_file_name(value: Any) -> str:
 
 
 @contextlib.asynccontextmanager
-async def printer_command(printer: Printer) -> AsyncIterator[None]:
+async def printer_command() -> AsyncIterator[None]:
     """
     Limit how long a command may wait for the printer.
 
-    ffpp has no read timeout, so a printer that accepts the connection but
-    never answers would hang the action forever.
+    ffpp limits each request, this limits a command with several of them. A
+    failed request closes the connection, so the next one starts over.
     """
     try:
         async with asyncio.timeout(UPDATE_TIMEOUT):
             yield
-    except OSError as err:
-        # TimeoutError and ConnectionError are both OSErrors. ffpp 0.0.15
-        # keeps the socket open when a request is cancelled, start over.
-        await printer.network.disconnect()
+    except (TimeoutError, ConnectionError) as err:
         if isinstance(err, TimeoutError):
-            msg = f"No answer from the printer within {UPDATE_TIMEOUT} s"
+            msg = "No answer from the printer"
         else:
             msg = "Can't reach the printer"
         raise HomeAssistantError(msg) from err

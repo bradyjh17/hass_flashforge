@@ -361,7 +361,7 @@ async def test_unexpected_error_is_logged_and_retried(
         async with broadcaster.subscribe():
             assert await broadcaster.async_next_frame(0, wait=3) is not None
     assert "unexpected camera stream error" in caplog.text
-    assert camera.connections >= 2
+    assert camera.connections >= 2  # noqa: PLR2004
 
 
 async def test_cancelled_waiter_leaves_broadcaster_usable(

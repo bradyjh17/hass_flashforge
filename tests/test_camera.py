@@ -45,7 +45,7 @@ async def setup_camera(
     return entry.entry_id, entity_id
 
 
-async def wait_until(predicate, limit: float = 3.0) -> None:
+async def wait_until(predicate, limit: float = 3.0) -> None:  # noqa: ANN001
     """Poll until predicate() is true."""
     async with asyncio.timeout(limit):
         while not predicate():  # noqa: ASYNC110
@@ -62,7 +62,10 @@ async def test_camera_entity(
     _entry_id, entity_id = await setup_camera(hass, mock_printer_network, camera)
     state = hass.states.get(entity_id)
     assert state is not None
-    assert state.name == "Camera"
+    entity = er.async_get(hass).async_get(entity_id)
+    assert entity is not None
+    assert entity.original_name == "Camera"
+    assert entity.unique_id == UNIQUE_ID
 
 
 async def test_snapshot(
@@ -77,7 +80,7 @@ async def test_snapshot(
     client = await hass_client()
 
     response = await client.get(f"/api/camera_proxy/{entity_id}")
-    assert response.status == 200
+    assert response.status == 200  # noqa: PLR2004
     body = await response.read()
     assert body.startswith(SOI)
     assert body.endswith(EOI)
@@ -98,12 +101,12 @@ async def test_live_viewers_and_snapshots_share_one_connection(
     viewer2 = await client.get(f"/api/camera_proxy_stream/{entity_id}")
     try:
         for viewer in (viewer1, viewer2):
-            assert viewer.status == 200
+            assert viewer.status == 200  # noqa: PLR2004
             for _ in range(3):
                 assert SOI in await viewer.content.readuntil(EOI)
         for _ in range(3):
             snapshot = await client.get(f"/api/camera_proxy/{entity_id}")
-            assert snapshot.status == 200
+            assert snapshot.status == 200  # noqa: PLR2004
             assert (await snapshot.read()).startswith(SOI)
         assert camera.connections == 1
         assert camera.rejected == 0
@@ -132,7 +135,7 @@ async def test_busy_camera_snapshot_fails_cleanly(
     try:
         await other_app.content.readuntil(EOI)
         response = await client.get(f"/api/camera_proxy/{entity_id}")
-        assert response.status >= 500
+        assert response.status >= 500  # noqa: PLR2004
     finally:
         other_app.close()
 

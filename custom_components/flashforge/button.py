@@ -96,7 +96,7 @@ class PrinterButton(ButtonEntity):
 
     async def async_press(self) -> None:
         """Send the command to the printer."""
-        async with printer_command(self.coordinator.printer):
+        async with printer_command():
             result = await self._action()
         _LOGGER.debug("Flashforge printer responded with: %s", result)
 
@@ -129,6 +129,6 @@ class FilePrinterButton(PrinterButton):
         if file_name not in (self.coordinator.data.get("files") or []):
             msg = "Choose a file in the file list first"
             raise HomeAssistantError(msg)
-        async with printer_command(self.coordinator.printer):
+        async with printer_command():
             result = await self._action(file=file_name)
         _LOGGER.debug("Flashforge printer responded with: %s", result)

@@ -18,9 +18,8 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
-    HOLD_LAST_VALUES,
     MAX_FAILED_UPDATES,
-    RETRY_INTERVAL,
+    MISSED_UPDATE_INTERVAL,
     STATUS_PAUSED,
     STATUS_PRINTING,
     UPDATE_TIMEOUT,
@@ -42,11 +41,6 @@ def scan_interval(config_entry: ConfigEntry) -> timedelta:
     """Return the polling interval set in the options."""
     seconds = config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     return timedelta(seconds=seconds)
-
-
-def _to_int(value: str | None) -> int | None:
-    """Convert a number from the printer, ffpp returns the layers as text."""
-    return int(value) if value else None
 
 
 def error_message(err: Exception) -> str:
@@ -77,12 +71,12 @@ class FlashForgeDataUpdateCoordinator(DataUpdateCoordinator):
             "status": None,
         }
         self.failedupdates = 0
-        self._last_success: float | None = None
-        self._layer_filter = LayerFilter()
+        self._may_miss_update = False
         self._files: list[str] = []
         self.estimator = PrintTimeEstimator()
         self.job_remaining: int | None = None
         self.job_end: datetime | None = None
+        self.layer_filter = LayerFilter()
 
     async def async_update_data(self) -> dict[str, list[str] | str | None]:
         """Update data via API."""
@@ -101,41 +95,32 @@ class FlashForgeDataUpdateCoordinator(DataUpdateCoordinator):
                 await self.printer.network.disconnect()
         except (TimeoutError, ConnectionError) as err:
             self.failedupdates += 1
-            if not self._can_hold_last_values():
-                # Don't leave the sensors unavailable for a whole long interval
-                # after one missed answer.
-                retry = self._last_success is not None and self.failedupdates == 1
-                raise UpdateFailed(
-                    error_message(err), retry_after=RETRY_INTERVAL if retry else None
-                ) from err
-            # Ride out a short glitch: keep the last values until the next
-            # update instead of asking again right away.
-            _LOGGER.debug("Update failed, keep values: %s", error_message(err))
-            return self.data
+            if (
+                isinstance(err, ConnectionError)
+                and self.failedupdates < MAX_FAILED_UPDATES
+            ):
+                # The connection was lost, a new one often works right away.
+                return await self.async_update_data()
+            self.failedupdates = 0
+            return self._missed_update(err)
 
         self.failedupdates = 0
-        self._last_success = self.hass.loop.time()
+        self._may_miss_update = True
+        self.update_interval = scan_interval(self.config_entry)
         self._update_job_estimate()
-        self._layer_filter.update(
-            status=self.printer.machine_status,
-            layer=_to_int(self.printer.print_layer),
-            total=_to_int(self.printer.job_layers),
-        )
+        self._update_print_layer()
 
         return {"status": self.printer.machine_status, "files": self._files}
 
-    def _can_hold_last_values(self) -> bool:
-        """Return if the last values are recent enough to show a bit longer."""
-        return (
-            self._last_success is not None
-            and self.failedupdates < MAX_FAILED_UPDATES
-            and self.hass.loop.time() - self._last_success < HOLD_LAST_VALUES
-        )
-
-    @property
-    def print_layer(self) -> int | None:
-        """Current layer, without the printer's short jumps."""
-        return self._layer_filter.value
+    def _missed_update(self, err: Exception) -> dict[str, list[str] | str | None]:
+        """Keep the last values once, fail when the next update is missed too."""
+        if not self._may_miss_update:
+            self.update_interval = scan_interval(self.config_entry)
+            raise UpdateFailed(error_message(err)) from err
+        _LOGGER.debug("Missed an update, keep the values: %s", error_message(err))
+        self._may_miss_update = False
+        self.update_interval = timedelta(seconds=MISSED_UPDATE_INTERVAL)
+        return self.data
 
     def _update_job_estimate(self) -> None:
         self.estimator.update(
@@ -157,6 +142,15 @@ class FlashForgeDataUpdateCoordinator(DataUpdateCoordinator):
         self.job_remaining = round(remaining / 60)
         end = dt_util.utcnow() + timedelta(seconds=remaining)
         self.job_end = end.replace(second=0, microsecond=0)
+
+    def _update_print_layer(self) -> None:
+        # ffpp returns the layer as text.
+        layer = self.printer.print_layer
+        self.layer_filter.update(
+            status=self.printer.machine_status,
+            layer=int(layer) if layer else None,
+            now=self.hass.loop.time(),
+        )
 
     async def async_config_entry_first_refresh(self) -> None:
         """Connect to printer and update with machine info."""

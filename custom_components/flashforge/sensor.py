@@ -95,7 +95,7 @@ JOB_SENSORS: tuple[FlashforgeJobSensorEntityDescription, ...] = (
     FlashforgeJobSensorEntityDescription(
         key="print_layer",
         icon="mdi:layers-edit",
-        value_fnc=lambda coordinator: coordinator.print_layer,
+        value_fnc=lambda coordinator: coordinator.layer_filter.value,
     ),
     FlashforgeJobSensorEntityDescription(
         key="job_remaining",

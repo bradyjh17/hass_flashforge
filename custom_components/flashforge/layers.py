@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from .const import STATUS_PAUSED, STATUS_PRINTING
+from .const import STATUS_PRINTING
+
+# Seconds after which a reading is too old to compare the next one with. With a
+# longer polling interval the layer is shown as reported. The interval is set in
+# steps of 10 seconds, so this is in between.
+MAX_READING_AGE = 105
 
 # Follow the printer down when two readings in a row are more than this many
 # layers below the shown layer.
@@ -11,47 +16,42 @@ DROP_MARGIN = 1
 
 class LayerFilter:
     """
-    Remove the short upward jumps from the current layer while printing.
+    Remove short upward jumps from the current layer while printing.
 
-    The printer seems to derive the layer from the nozzle height, so a travel
-    move with Z hop reads a layer or two too high for one update, and the
-    nozzle waiting above the bed before the first layer reads as layer 20 or
-    more. Those readings only ever jump up, so while printing the lower of the
-    last two readings is taken, and the shown layer doesn't go back. Should a
-    high reading last two updates and get through anyway, the shown layer
-    follows the printer back down once two readings in a row are lower.
-    Outside a print the reading is passed through unchanged.
+    An Adventurer 5M sometimes reports the layer a few layers too high for one
+    update, and once reported layer 26 before the first layer. So while
+    printing the lower of the last two readings is taken, and the layer doesn't
+    go back by a single layer. If a wrong reading gets through and two readings
+    in a row are clearly lower, the layer follows the printer down again.
+    Outside a print the layer is passed through as reported.
+
+    The price is that the layer is one update behind while printing.
     """
 
     def __init__(self) -> None:
         """Initialize."""
         self.value: int | None = None
         self._last: int | None = None
-        self._total: int | None = None
+        self._last_time = 0.0
+        self._lowest = 0
 
-    def update(self, status: str | None, layer: int | None, total: int | None) -> None:
+    def update(self, status: str | None, layer: int | None, now: float) -> None:
         """Update with the latest reading from the printer."""
+        if status != STATUS_PRINTING:
+            # The next print starts over.
+            self._last = None
+            self.value = layer
+            return
         if layer is None:
             return
-        if status == STATUS_PAUSED and self.value is not None:
-            # Hold while paused, the nozzle is parked away from the print.
-            return
-        if (
-            status != STATUS_PRINTING
-            or layer == 0
-            or self._last is None
-            or total != self._total
-        ):
-            # Not printing, or a new print: start over from this reading.
+        if self._last is None or now - self._last_time > MAX_READING_AGE:
+            # Nothing to compare with yet, the next reading may be lower.
+            self._lowest = 0
             self.value = layer
         else:
-            candidate = min(self._last, layer)
-            shown = self.value or 0
-            if max(self._last, layer) < shown - DROP_MARGIN:
-                self.value = candidate
-            else:
-                self.value = max(shown, candidate)
-        if total:
-            self.value = min(self.value, total)
+            lower, higher = sorted((self._last, layer))
+            if higher < self._lowest - DROP_MARGIN:
+                self._lowest = 0
+            self._lowest = self.value = max(self._lowest, lower)
         self._last = layer
-        self._total = total
+        self._last_time = now

@@ -19,17 +19,16 @@ several viewers, and the time remaining and finish time sensors.
 
 Not in the original at the moment:
 
-- **Steadier current layer.** The printer sometimes reports a layer or two ahead for a
-  moment (for example during a Z hop). The layer sensor smooths that out, which makes it
-  one update late, and never runs past the total.
-- **Rides out short printer glitches.** A missed answer keeps the last values while they
-  are less than 90 seconds old. With a longer polling interval the sensors do go
-  unavailable, but the printer is asked again after 30 seconds.
+- **Steadier current layer.** The printer sometimes reports the layer too high for one
+  update. While printing, the layer sensor shows the lower of the last two readings, so it
+  can be one update late.
+- **Rides out short printer glitches.** When the printer misses an update, the sensors keep
+  their last values and it's asked again after 30 seconds. They only become unavailable if
+  it doesn't answer then either.
 - **Clearer errors**, for example why the printer is unavailable or a print can't start.
 - **Diagnostics download** for bug reports, without the serial number and IP address.
 - **Smaller changes**: actions give up when the printer stops answering, starting a print
-  only takes plain file names, the camera doesn't follow redirects, and a network search
-  doesn't change the address of a printer that is already set up.
+  only takes plain file names, and the camera doesn't follow redirects.
 
 ## Compatibility
 
@@ -75,8 +74,8 @@ Go to **Settings → Devices & services → Add integration** and search for **F
 - The port is `8899` (the default).
 
 Give the printer a fixed IP address in your router so Home Assistant can keep finding it.
-If its address does change, add the integration again and type the new IP address; the
-existing printer is moved to it. Searching won't move a printer that is already set up.
+If its address does change, add the integration again and search for the printer or type
+the new IP address; the existing printer is moved to it.
 
 ## What you get
 

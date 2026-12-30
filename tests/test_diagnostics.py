@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from homeassistant.helpers.json import ExtendedJSONEncoder
 
-from custom_components.flashforge.const import DOMAIN, MAX_FAILED_UPDATES
+from custom_components.flashforge.const import DOMAIN
 from custom_components.flashforge.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -49,7 +49,11 @@ async def test_diagnostics_while_printing(
     assert printer["print_layer"] == "44"
     assert printer["printing_a_file"] is True
     assert [tool["name"] for tool in printer["extruders"]] == ["t0"]
-    assert diagnostics["entry"] == {"port": 8899, "scan_interval": None}
+    assert diagnostics["entry"] == {
+        "state": "loaded",
+        "port": 8899,
+        "scan_interval": None,
+    }
     assert diagnostics["coordinator"]["last_update_success"] is True
     assert diagnostics["coordinator"]["last_error"] is None
     dumped = json.dumps(diagnostics, cls=ExtendedJSONEncoder)
@@ -89,7 +93,7 @@ async def test_diagnostics_after_a_failed_update(
     mock_printer_network.sendStatusRequest.side_effect = ConnectionError(
         "Connect call failed ('127.0.0.1', 8899)"
     )
-    for _ in range(MAX_FAILED_UPDATES):
+    for _ in range(2):
         await hass.data[DOMAIN][entry.entry_id].async_refresh()
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
@@ -109,3 +113,25 @@ async def test_diagnostics_after_a_failed_update(
 
     assert diagnostics["coordinator"]["last_update_success"] is True
     assert diagnostics["coordinator"]["last_error"] is None
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_when_not_set_up(
+    enable_custom_integrations: None,
+    hass: HomeAssistant,
+    mock_printer_network: MagicMock,
+) -> None:
+    """Test there is something to download when the setup failed or was undone."""
+    not_set_up = {"port": 8899, "scan_interval": None}
+    mock_printer_network.connect.side_effect = TimeoutError()
+    entry = await init_integration(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics == {"entry": {"state": "setup_retry", **not_set_up}}
+
+    mock_printer_network.connect.side_effect = None
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics == {"entry": {"state": "not_loaded", **not_set_up}}

@@ -9,16 +9,11 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import entity_registry
 from homeassistant.util import dt as dt_util
 
-from custom_components.flashforge.const import (
-    DOMAIN,
-    MAX_FAILED_UPDATES,
-    RETRY_INTERVAL,
-)
+from custom_components.flashforge.const import DOMAIN
 
 from . import init_integration
 from .const_response import (
@@ -141,78 +136,47 @@ async def test_sensor_update_error(
     hass: HomeAssistant,
     mock_printer_network: MagicMock,
 ) -> None:
-    """Test a short glitch is ridden out, sensors are unavailable after that."""
+    """Test Flashforge sensors are unavailable after two missed updates."""
     entry = await init_integration(hass)
-    coordinator: DataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    requests = mock_printer_network.sendStatusRequest.call_count
 
+    # Change printer respond.
     mock_printer_network.sendStatusRequest.side_effect = ConnectionError("conn_error")
-    for refresh in range(1, MAX_FAILED_UPDATES):
-        await coordinator.async_refresh()
-        await hass.async_block_till_done()
-        assert coordinator.last_update_success
-        assert hass.states.get("sensor.adventurer4_status").state == "BUILDING_FROM_SD"
-        # One request per update, no retries in between.
-        assert mock_printer_network.sendStatusRequest.call_count == requests + refresh
 
-    # Unavailable now, and it stays so.
-    for _ in range(2):
-        await coordinator.async_refresh()
-        await hass.async_block_till_done()
-        assert not coordinator.last_update_success
-        assert "conn_error" in str(coordinator.last_exception)
-        for expected in SENSORS:
-            state = hass.states.get(expected["entity_id"])
-            assert state.state == STATE_UNAVAILABLE
-
-    # The printer answers again.
-    mock_printer_network.sendStatusRequest.side_effect = None
-    mock_printer_network.sendStatusRequest.return_value = STATUS_PRINTING
+    # Request sensor update.
+    coordinator: DataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    await coordinator.async_refresh()
     await coordinator.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.adventurer4_status").state == "BUILDING_FROM_SD"
+
+    for expected in SENSORS:
+        state = hass.states.get(expected["entity_id"])
+        assert state.state == STATE_UNAVAILABLE
 
 
 @pytest.mark.asyncio
-async def test_old_values_are_not_kept(
+async def test_sensor_update_error2(
     enable_custom_integrations: None,
     hass: HomeAssistant,
     mock_printer_network: MagicMock,
 ) -> None:
-    """Test a long polling interval doesn't show old values after an error."""
+    """Test Flashforge sensors are unavailable after two missed updates."""
     entry = await init_integration(hass)
+    init_call_count = 3
+
+    # Change printer respond.
+    mock_printer_network.sendStatusRequest.side_effect = TimeoutError("timeout")
+
+    # Request sensor update.
     coordinator: DataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    mock_printer_network.sendStatusRequest.side_effect = ConnectionError("conn_error")
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
 
-    with patch(
-        "custom_components.flashforge.data_update_coordinator.HOLD_LAST_VALUES", 0
-    ):
-        await coordinator.async_refresh()
-        # Asked again soon, not after the whole interval.
-        assert not coordinator.last_update_success
-        assert coordinator.last_exception.retry_after == RETRY_INTERVAL
-
-        # Still no answer, back to the normal interval.
-        await coordinator.async_refresh()
-        assert not coordinator.last_update_success
-        assert coordinator.last_exception.retry_after is None
-
-
-@pytest.mark.asyncio
-async def test_setup_fails_on_first_error(
-    enable_custom_integrations: None,
-    hass: HomeAssistant,
-    mock_printer_network: MagicMock,
-) -> None:
-    """Test setup is retried later when the printer doesn't answer at all."""
-    mock_printer_network.sendStatusRequest.side_effect = [
-        STATUS_PRINTING,
-        TimeoutError(),
-    ]
-
-    entry = await init_integration(hass)
-
-    assert entry.state is ConfigEntryState.SETUP_RETRY
+    # A printer that doesn't answer is asked once per update.
+    assert mock_printer_network.sendStatusRequest.call_count == init_call_count + 2
+    for expected in SENSORS:
+        state = hass.states.get(expected["entity_id"])
+        assert state.state == STATE_UNAVAILABLE
 
 
 @pytest.mark.asyncio
@@ -264,7 +228,7 @@ async def test_sensor_update_hanging_printer(
     with patch(
         "custom_components.flashforge.data_update_coordinator.UPDATE_TIMEOUT", 0.01
     ):
-        for _ in range(MAX_FAILED_UPDATES):
+        for _ in range(2):
             await asyncio.wait_for(coordinator.async_refresh(), 5)
     await hass.async_block_till_done()
 

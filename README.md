@@ -25,10 +25,16 @@ Not in the original at the moment:
 - **Rides out short printer glitches.** When the printer misses an update, the sensors keep
   their last values and it's asked again after 30 seconds. They only become unavailable if
   it doesn't answer then either.
-- **Clearer errors**, for example why the printer is unavailable or a print can't start.
+- **Clearer errors**, for example why the printer is unavailable, a print can't start or a
+  button did nothing.
+- **Camera and buttons in step with the sensors**, so they become unavailable and come back
+  together.
 - **Diagnostics download** for bug reports, without the serial number and IP address.
 - **Smaller changes**: actions give up when the printer stops answering, starting a print
-  only takes plain file names, and the camera doesn't follow redirects.
+  needs a file name without line breaks or control characters, and the camera doesn't
+  follow redirects.
+
+I'm offering all of these to the original as pull requests.
 
 ## Compatibility
 
@@ -111,8 +117,8 @@ Actions (services) are also available: `flashforge.pause`, `flashforge.continue_
   the finish time then.
 - **The `flashforge.print_file` action needs the printer READY.** After a print finishes, clear the bed and
   confirm on the printer's screen first.
-- **`flashforge.print_file` only takes a plain file name** stored on the printer, without
-  line breaks, `~`, `/` or `\`.
+- **`flashforge.print_file` needs the name of a file** stored on the printer, without line
+  breaks or control characters.
 - **The printer is polled every 60 seconds** over your local network. You can change that
   (30 to 600 seconds) in the options of the integration. If the printer is switched off,
   its entities show as unavailable until it is back.

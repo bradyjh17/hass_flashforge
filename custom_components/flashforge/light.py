@@ -10,7 +10,7 @@ from homeassistant.components.light import ColorMode, LightEntity
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .commands import printer_command
+from .commands import printer_errors
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ class FlashForgeLightEntity(CoordinatorEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:  # noqa: ARG002
         """Turn the light on."""
-        async with printer_command():
+        async with printer_errors():
             await self.coordinator.printer.setLed(True)
 
         # Update the data
@@ -75,7 +75,7 @@ class FlashForgeLightEntity(CoordinatorEntity, LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:  # noqa: ARG002
         """Turn the light off."""
-        async with printer_command():
+        async with printer_errors():
             await self.coordinator.printer.setLed(False)
 
         # Update the data

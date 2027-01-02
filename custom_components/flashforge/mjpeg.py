@@ -398,8 +398,8 @@ class MjpegBroadcaster:
             total=None, sock_connect=CONNECT_TIMEOUT, sock_read=READ_TIMEOUT
         )
         self.connection_attempts += 1
-        # Don't follow redirects: whatever answers on the camera's address
-        # must not be able to send Home Assistant to another host.
+        # The camera never redirects, so don't let an answer from its address
+        # send Home Assistant to another host.
         async with self._session.get(
             self._url, timeout=timeout, allow_redirects=False
         ) as response:

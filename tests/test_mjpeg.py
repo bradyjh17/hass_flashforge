@@ -414,6 +414,28 @@ async def test_slow_viewer_does_not_hold_up_others(
             seq = result[0]
 
 
+async def test_only_a_normal_answer_is_read(session: aiohttp.ClientSession) -> None:
+    """Images in any other answer than 200 are ignored."""
+
+    async def other(_: web.Request) -> web.Response:
+        return web.Response(status=203, body=SOI + b"image" + EOI)
+
+    app = web.Application()
+    app.router.add_get("/", other)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    broadcaster = MjpegBroadcaster(
+        session, str(server.make_url("/")), grace=GRACE, retry_delays=FAST_RETRY
+    )
+    try:
+        async with broadcaster.subscribe():
+            assert await broadcaster.async_next_frame(0, wait=0.5) is None
+        assert broadcaster.connection_attempts >= 1
+    finally:
+        await broadcaster.async_stop()
+        await server.close()
+
+
 async def test_redirect_is_not_followed(
     session: aiohttp.ClientSession, camera: FakeSingleClientCamera
 ) -> None:

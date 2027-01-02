@@ -5,14 +5,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-import voluptuous as vol
 from homeassistant.components.button import ButtonEntity
-from homeassistant.const import Platform
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .commands import printer_command, valid_file_name
-from .const import DOMAIN
+from . import DOMAIN
+from .commands import printer_errors
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,12 +71,11 @@ async def async_setup_entry(
     )
 
 
-class PrinterButton(ButtonEntity):
+class PrinterButton(CoordinatorEntity, ButtonEntity):
     """Representation of a demo button entity."""
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_should_poll = False
 
     def __init__(
         self,
@@ -87,23 +86,18 @@ class PrinterButton(ButtonEntity):
         action: Callable,
     ) -> None:
         """Initialize the Demo button entity."""
+        super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.config_entry.unique_id}_{name}"
         self._attr_icon = icon
         self._attr_name = f"{name.replace('_', ' ').title()}"
         self._action = action
         self._attr_device_info = coordinator.device_info
-        self.coordinator = coordinator
 
     async def async_press(self) -> None:
-        """Send the command to the printer."""
-        async with printer_command():
+        """Send out a persistent notification."""
+        async with printer_errors():
             result = await self._action()
         _LOGGER.debug("Flashforge printer responded with: %s", result)
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
 
 
 class FilePrinterButton(PrinterButton):
@@ -121,14 +115,9 @@ class FilePrinterButton(PrinterButton):
             return
         select_state = self.coordinator.hass.states.get(select_entity)
         state = select_state.state if select_state else None
-        try:
-            file_name = valid_file_name(state)
-        except vol.Invalid as err:
-            msg = "Choose a file in the file list first"
-            raise HomeAssistantError(msg) from err
-        if file_name not in (self.coordinator.data.get("files") or []):
+        if state in (None, STATE_UNAVAILABLE, STATE_UNKNOWN):
             msg = "Choose a file in the file list first"
             raise HomeAssistantError(msg)
-        async with printer_command():
-            result = await self._action(file=file_name)
+        async with printer_errors():
+            result = await self._action(file=state)
         _LOGGER.debug("Flashforge printer responded with: %s", result)

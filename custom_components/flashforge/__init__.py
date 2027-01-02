@@ -15,8 +15,9 @@ from homeassistant.core import (
     SupportsResponse,
 )
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 
-from .commands import printer_command, valid_file_name
+from .commands import printer_errors
 from .const import DOMAIN
 from .data_update_coordinator import (
     FlashForgeDataUpdateCoordinator,
@@ -37,7 +38,18 @@ PLATFORMS = [
 
 _LOGGER = logging.getLogger(__name__)
 
-PRINT_FILE_SCHEMA = vol.Schema({vol.Required("file_name"): valid_file_name})
+PRINT_FILE_SCHEMA = vol.Schema(
+    {
+        # The name becomes part of a printer command and a line break ends it.
+        vol.Required("file_name"): vol.All(
+            cv.string,
+            vol.Match(
+                r"[^\x00-\x1f\x7f]+\Z",
+                msg="needs a file name without line breaks or control characters",
+            ),
+        )
+    }
+)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  # noqa: PLR0915
@@ -58,7 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
     async def pause(_: ServiceCall) -> None:
         """Handle the service call."""
         _LOGGER.debug("Pause")
-        async with printer_command():
+        async with printer_errors():
             await printer.connect()
             pr = await printer.network.sendPauseRequest()
         _LOGGER.debug("pauseRequest: %s", pr)
@@ -66,7 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
     async def continue_print(_: ServiceCall) -> None:
         """Handle the service call."""
         _LOGGER.debug("Continue")
-        async with printer_command():
+        async with printer_errors():
             await printer.connect()
             pr = await printer.network.sendContinueRequest()
         _LOGGER.debug("ContinueRequest: %s", pr)
@@ -74,7 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
     async def abort(_: ServiceCall) -> None:
         """Handle the service call."""
         _LOGGER.debug("Abort")
-        async with printer_command():
+        async with printer_errors():
             await printer.connect()
             pr = await printer.network.sendAbortRequest()
         _LOGGER.debug("AbortRequest: %s", pr)
@@ -82,7 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
     async def get_file_names(_: ServiceCall) -> ServiceResponse:
         """Handle the service call."""
         _LOGGER.debug("Get file names")
-        async with printer_command():
+        async with printer_errors():
             await printer.connect()
             files_list = await printer.network.sendGetFileNames()
         _LOGGER.debug("FileNames: %s", files_list)
@@ -95,21 +107,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
     async def print_file(call: ServiceCall) -> None:
         """Handle the service call."""
         _LOGGER.debug("print_file")
-        # Already checked by PRINT_FILE_SCHEMA, see valid_file_name.
         filename = call.data["file_name"]
-        async with printer_command():
+        async with printer_errors():
             await printer.connect()
-            if printer.machine_status != "READY":
-                msg = (
-                    "The printer must be READY to start a print, its last status was "
-                    f"{printer.machine_status or 'unknown'}"
+        if printer.machine_status != "READY":
+            msg = (
+                "The printer must be READY to start a print, its last status was "
+                f"{printer.machine_status or 'unknown'}"
+            )
+            if printer.machine_status == "BUILDING_COMPLETED":
+                msg += (
+                    ". Clear the bed, confirm the finished print on the printer "
+                    "and wait for the next update"
                 )
-                if printer.machine_status == "BUILDING_COMPLETED":
-                    msg += (
-                        ". Clear the bed, confirm the finished print on the printer "
-                        "and wait for the next update"
-                    )
-                raise HomeAssistantError(msg)
+            raise HomeAssistantError(msg)
+        async with printer_errors():
             pr = await printer.network.sendPrintRequest(file=filename)
         _LOGGER.debug("print_file: %s", pr)
 
